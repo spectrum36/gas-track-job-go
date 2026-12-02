@@ -31,7 +31,7 @@
       }); 
       nixosModules.default = { config, lib, pkgs, ... }: 
         let
-          yaml = pkgs.formatYaml;
+          yaml = pkgs.formats.yaml;
           sys = pkgs.stdenv.hostPlatform.system;
           cfg = config.services.gasTrack;
           cfgFile = yaml.generate "config.yaml" cfg.settings;
@@ -44,8 +44,7 @@
                 pubUrl = "http://127.0.0.1";
                 privUrl = "http://127.0.0.1";
                 alertUrl = "http://127.0.0.1";
-                db = "/var/lib/gasTrack/gas.db";
-                config = "/etc/gasTrack/config.yaml";
+                db = "/var/lib/gasTrack/gas.db"; 
                 debug = false;
               };
             };
@@ -53,12 +52,16 @@
               type = lib.types.str;
               default = "*-*-* *:00:00";
             };
+            config = lib.mkOption {
+              type = lib.types.str;
+              default = "/etc/gasTrack/config.yaml";
+            };
           };
           config = lib.mkMerge [ (lib.mkIf cfg.enable {
             environment.etc."gasTrack/config.yaml".source = cfgFile;
             systemd = {
               services.gasTrack = {
-                script = "${self.packages.${sys}.default}/bin/gasTrack";
+                script = "${self.packages.${sys}.default}/bin/gasTrack --config ${cfg.config}";
                 serviceConfig = {
                   Type = "oneshot";
                   StateDirectory = "gasTrack";
