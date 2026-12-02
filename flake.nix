@@ -57,7 +57,7 @@
             };
           };
           config = lib.mkMerge [ (lib.mkIf cfg.enable {
-            environment.etc."gasTrack/config.yaml".source = yaml.generate "config.yaml" cfg.settings;
+            environment.etc."gasTrack/config.yaml".source = (pkgs.formats.yaml {}).generate "config.yaml" cfg.settings;
             systemd = {
               services.gasTrack = {
                 script = "${self.packages.${sys}.default}/bin/gasTrack --config ${cfg.conf}";
