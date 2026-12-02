@@ -4,8 +4,10 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"go.yaml.in/yaml/v4"
 	_ "modernc.org/sqlite"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -33,13 +35,31 @@ type Price struct {
 	Price float32 `json:"currentPrice"`
 }
 
-func notify(msg string, pub bool) {
-	var url string
-	if pub {
-		url = "http://torment-node:5030/gasTest"
-	} else {
-		url = "https://ntfy.sh/gasPrice"
+type Cfg struct {
+	PubUrl   string
+	PrivUrl  string
+	AlertUrl string
+	Db       string
+	Debug    bool
+}
+
+func getConfig() Cfg {
+	//change to take in config flag
+	data, err := os.ReadFile("/etc/gasTrack/config.yaml")
+	if err != nil {
+		panic(err)
 	}
+
+	var c Cfg
+	err = yaml.Load(data, &c)
+	if err != nil {
+		panic(err)
+	}
+
+	return c
+}
+
+func notify(msg string, url string) {
 	client := http.Client{
 		Timeout: 10 * time.Second,
 	}
@@ -48,7 +68,7 @@ func notify(msg string, pub bool) {
 	client.Do(req)
 }
 
-func getStore(p Params) Stores {
+func getStore(p Params, c Cfg) Stores {
 	client := &http.Client{
 		Timeout: 10 * time.Second,
 	}
@@ -76,7 +96,7 @@ func getStore(p Params) Stores {
 	return store
 }
 
-func getStoreData(id int) StoreData {
+func getStoreData(id int, c Cfg) StoreData {
 	client := &http.Client{
 		Timeout: 10 * time.Second,
 	}
@@ -98,7 +118,14 @@ func getStoreData(id int) StoreData {
 	return price
 }
 
-func priceCheck(p float32, s string, db *sql.DB, pub bool) {
+func priceCheck(p float32, s string, db *sql.DB, c Cfg) {
+	var url string
+	if c.Debug {
+		url = c.PrivUrl
+	} else {
+		url = c.PubUrl
+	}
+
 	var i float32
 	query := fmt.Sprintf("SELECT currPrice FROM %s WHERE id=1", s)
 	err := db.QueryRow(query).Scan(&i)
@@ -111,15 +138,13 @@ func priceCheck(p float32, s string, db *sql.DB, pub bool) {
 		query = fmt.Sprintf("UPDATE %s SET currPrice = %.3f WHERE id=1", s, p)
 		db.Exec(query)
 		ntfy = fmt.Sprintf("lower %s, price: %.3f", s, p)
-		notify(ntfy, pub)
+		notify(ntfy, url)
 	} else if i > p {
 		query = fmt.Sprintf("UPDATE %s SET currPrice = %.3f WHERE id=1", s, p)
 		db.Exec(query)
 		ntfy = fmt.Sprintf("raise %s, price: %.3f", s, p)
-		notify(ntfy, pub)
+		notify(ntfy, url)
 	}
-
-	fmt.Println(ntfy)
 }
 
 func makeTable(db *sql.DB, s string) {
@@ -139,12 +164,14 @@ func makeTable(db *sql.DB, s string) {
 }
 
 func main() {
-	pub := false
-	db, err := sql.Open("sqlite", "./gas.db")
+	c := getConfig()
+
+	db, err := sql.Open("sqlite", c.Db)
 	if err != nil {
 		panic(err)
 	}
 	defer db.Close()
+
 	makeTable(db, "unlead")
 	makeTable(db, "diesel")
 
@@ -153,10 +180,10 @@ func main() {
 		Long: "-87.960007",
 		Lim:  "1",
 	}
-	s := getStore(p)
+	s := getStore(p, c)
 
-	pr := getStoreData(s.Stores[0].Id)
+	pr := getStoreData(s.Stores[0].Id, c)
 
-	priceCheck(pr.Fuel[0].Price, "unlead", db, pub)
-	priceCheck(pr.Fuel[4].Price, "diesel", db, pub)
+	priceCheck(pr.Fuel[0].Price, "unlead", db, c)
+	priceCheck(pr.Fuel[4].Price, "diesel", db, c)
 }

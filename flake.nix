@@ -25,19 +25,17 @@
           pname = "gasTrack";
           version = "0.1.0";
           src = ./.;
-          vendorHash = pkgs.lib.fakeHash;
-          postInstall = "mv $out/bin/main $out/bin/gasTrack";
-          meta.mainProgram = "gasTrack";
+          vendorHash = "sha256-h49chNxOMzKUKN26Hf51eZjtfu7zIY0PRhI5w8XhDrQ=";
         };
       }); 
       nixosModules.default = { config, lib, pkgs, ... }: 
         let
           yaml = pkgs.formatYaml;
           sys = pkgs.stdenv.hostPlatform.system;
-          cfg = config.services.default;
+          cfg = config.services.gasTrack;
           cfgFile = yaml.generate "config.yaml" cfg.settings;
         in {
-          options.services.default = {
+          options.services.gasTrack = {
             enable = lib.mkEnableOption "gasTrack";
             settings = lib.mkOption {
               type = yaml.type;
@@ -50,21 +48,33 @@
                 debug = false;
               };
             };
+            interval = lib.mkOption {
+              type = lib.types.str;
+              default = "*-*-* *:00:00";
+            };
           };
-          config = lib.mkMerge [
-            (lib.mkIf cfg.enable {
-              environment.etc."gasTrack/config.yaml".source = cfgFile;
-              systemd.services.gasTrack = {
+          config = lib.mkMerge [ (lib.mkIf cfg.enable {
+            environment.etc."gasTrack/config.yaml".source = cfgFile;
+            systemd = {
+              services.gasTrack = {
                 script = "${self.packages.${sys}.default}/bin/gasTrack";
                 serviceConfig = {
                   Type = "oneshot";
-                  User = "root";
-                  RemainAfterExit = true;
                   StateDirectory = "gasTrack";
                 };
-              }; 
-            })
-          ];
-        };
+                unitConfig.X-OnlyManualStart = true;
+              };
+              timers.gasTrack = {
+                wantedBy = [ "timers.target" ];
+                timerConfig = {
+                  OnCalendar = cfg.interval;
+                  Unit = "gasTrack.service";
+                  Persistent = true;
+                };
+              };
+            };
+          })
+        ];
+      };
     };
 }
