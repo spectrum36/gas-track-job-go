@@ -34,7 +34,6 @@
           yaml = pkgs.formats.yaml;
           sys = pkgs.stdenv.hostPlatform.system;
           cfg = config.services.gasTrack;
-          cfgFile = yaml.generate "config.yaml" cfg.settings;
         in {
           options.services.gasTrack = {
             enable = lib.mkEnableOption "gasTrack";
@@ -52,16 +51,16 @@
               type = lib.types.str;
               default = "*-*-* *:00:00";
             };
-            config = lib.mkOption {
+            conf = lib.mkOption {
               type = lib.types.str;
               default = "/etc/gasTrack/config.yaml";
             };
           };
           config = lib.mkMerge [ (lib.mkIf cfg.enable {
-            environment.etc."gasTrack/config.yaml".source = cfgFile;
+            environment.etc."gasTrack/config.yaml".source = yaml.generate "config.yaml" cfg.settings;
             systemd = {
               services.gasTrack = {
-                script = "${self.packages.${sys}.default}/bin/gasTrack --config ${cfg.config}";
+                script = "${self.packages.${sys}.default}/bin/gasTrack --config ${cfg.conf}";
                 serviceConfig = {
                   Type = "oneshot";
                   StateDirectory = "gasTrack";
