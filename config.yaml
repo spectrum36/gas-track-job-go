@@ -1,0 +1,6 @@
+---
+puburl: "http://torment-node:5030/gasTest"
+privurl: "http://torment-node:5030/gasTest"
+alerturl: "http://torment-node:5030/gasTest"
+db: "gas.db"
+debug: false

@@ -12,7 +12,8 @@
     in {
       devShells = forAll (pkgs: {
         default = pkgs.mkShell {
-        packages = with pkgs; [
+          packages = with pkgs; [
+            gcc
             go
             gopls
             go-tools
@@ -25,7 +26,7 @@
           pname = "gasTrack";
           version = "0.1.0";
           src = ./.;
-          vendorHash = "sha256-h49chNxOMzKUKN26Hf51eZjtfu7zIY0PRhI5w8XhDrQ=";
+          vendorHash = "sha256-893ol3BW92f6WQpXA/VDEVPRc7tezfit72lUL43G0j4=";
         };
       }); 
       nixosModules.default = { config, lib, pkgs, ... }: 

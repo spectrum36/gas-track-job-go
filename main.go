@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	flag "github.com/spf13/pflag"
 	"go.yaml.in/yaml/v4"
 	_ "modernc.org/sqlite"
 	"net/http"
@@ -36,22 +37,21 @@ type Price struct {
 }
 
 type Cfg struct {
-	PubUrl   string
-	PrivUrl  string
-	AlertUrl string
-	Db       string
-	Debug    bool
+	PubUrl   string `yaml:"pubUrl"`
+	PrivUrl  string `yaml:"privUrl"`
+	AlertUrl string `yaml:"alertUrl"`
+	Db       string `yaml:"db"`
+	Debug    bool   `yaml:"debug"`
 }
 
-func getConfig() Cfg {
-	//change to take in config flag
-	data, err := os.ReadFile("/etc/gasTrack/config.yaml")
+func getConfig(conf string) Cfg {
+	data, err := os.ReadFile(conf)
 	if err != nil {
 		panic(err)
 	}
 
 	var c Cfg
-	err = yaml.Load(data, &c)
+	err = yaml.Unmarshal(data, &c)
 	if err != nil {
 		panic(err)
 	}
@@ -155,8 +155,6 @@ func makeTable(db *sql.DB, s string) {
 	query = fmt.Sprintf("SELECT currPrice FROM %s WHERE id=1", s)
 	err := db.QueryRow(query).Scan(&i)
 
-	fmt.Println(err)
-
 	if err == sql.ErrNoRows {
 		query = fmt.Sprintf("INSERT INTO %s (currPrice) VALUES (999)", s)
 		db.Exec(query)
@@ -164,7 +162,10 @@ func makeTable(db *sql.DB, s string) {
 }
 
 func main() {
-	c := getConfig()
+	conf := flag.String("config", "config.yaml", "location of config file")
+	flag.Parse()
+
+	c := getConfig(*conf)
 
 	db, err := sql.Open("sqlite", c.Db)
 	if err != nil {
