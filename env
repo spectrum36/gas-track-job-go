@@ -1,4 +1,0 @@
-(copy the file to ".env" and put your values in the .env file)
-
-NTFY_URL=(ntfy private url goes here)
-PUB_URL=(ntfy public url goes here)
