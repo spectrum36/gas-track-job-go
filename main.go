@@ -1,26 +1,43 @@
 package main
 
 import (
-	"database/sql"
 	"encoding/json"
 	"fmt"
 	flag "github.com/spf13/pflag"
 	"go.yaml.in/yaml/v4"
-	_ "modernc.org/sqlite"
+	"gorm.io/driver/sqlite"
+	"gorm.io/gorm"
 	"net/http"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
+	"math/rand/v2"
 )
 
-type StoreData struct {
-	Fuel []Price `json:"fuel"`
+type Store struct {
+	gorm.Model
+	True   int
+	Kwik   int
+	Unlead float32
+	Diesel float32
 }
 
-type Price struct {
+type Notify struct {
+	Store int
+	Inst  string
+	Fuel  string
+	Price float32
+}
+
+type StoreData struct {
+	Data []Fuel `json:"fuel"`
+}
+
+type Fuel struct {
 	Price float32 `json:"currentPrice"`
-	Fuel  string  `json:"type"`
+	Name  string  `json:"type"`
 }
 
 type Cfg struct {
@@ -56,62 +73,111 @@ func notify(msg string, url string) {
 	client.Do(req)
 }
 
-func getStoreData(id int, c Cfg) (StoreData, error) {
-	var price StoreData
+func notifyList(n []Notify, c Cfg) {
+	var m string
+	var url string
+	for i := range n {
+		m = fmt.Sprintf("%s %s price: $%.3f", n[i].Inst, n[i].Fuel, n[i].Price)
+		if c.Debug {
+			url = c.PrivUrl
+			m = fmt.Sprintf("%s, store: %d", m, n[i].Store)
+		} else {
+			if n[i].Store == 820 {
+				url = c.PubUrl
+			} else {
+				url = fmt.Sprintf("%s%d", c.PubUrl, n[i].Store)
+			}
+		}
+		notify(m, url)
+	}
+}
+
+func getStoreData(s [][]int, c Cfg) (map[int]map[string]float32, error) {
+	var k []int
+	for i := range s {
+		k = append(k, s[i][1])
+	}
+	slices.Sort(k)
+	k = slices.Compact(k)
+
+	sd := make(map[int]map[string]float32)
 	client := &http.Client{
 		Timeout: 10 * time.Second,
 	}
-	url := "https://api.kwiktrip.com/api/location/store/information/" + strconv.Itoa(id)
-	req, _ := http.NewRequest(http.MethodGet, url, nil)
+	var key string
+	for i := range k {
+		var p StoreData
+		url := "https://api.kwiktrip.com/api/location/store/information/" + strconv.Itoa(k[i])
+		req, _ := http.NewRequest(http.MethodGet, url, nil)
 
-	r, err := client.Do(req)
-	if err != nil {
-		return price, err
+		r, err := client.Do(req)
+		if err != nil {
+			panic(err)
+		}
+
+		if r.StatusCode != http.StatusOK {
+			notify("error grabbing store data", c.AlertUrl)
+		}
+
+		err = json.NewDecoder(r.Body).Decode(&p)
+
+		sd[k[i]] = make(map[string]float32)
+
+		for j := range p.Data {
+			if strings.Contains(p.Data[j].Name, "DIESEL #2") {
+				key = "diesel"
+			} else if strings.Contains(p.Data[j].Name, "UNLEADED 87") {
+				key = "unlead"
+			} else {
+				key = ""
+			}
+
+			if key != "" {
+				sd[k[i]][key] = p.Data[j].Price
+			}
+		}
 	}
 
-	if r.StatusCode != http.StatusOK {
-		notify("error grabbing store data", c.AlertUrl)
-	}
-
-	err = json.NewDecoder(r.Body).Decode(&price)
-
-	return price, nil
+	return sd, nil
 }
 
-func priceCheck(p float32, s string, db *sql.DB, url string) error {
-	var i float32
-	query := fmt.Sprintf("SELECT currPrice FROM %s WHERE id=1", s)
-	err := db.QueryRow(query).Scan(&i)
-	if err != nil {
-		return err
+func priceCheck(sd map[int]map[string]float32, s [][]int, db *gorm.DB) ([]Notify, error) {
+	var n []Notify
+	for i := range s {
+		var store Store
+		result := db.Where("true = ?", s[i][0]).Limit(1).Find(&store)
+		if result.Error != nil {
+			return n, result.Error
+		}
+
+		if result.RowsAffected > 0 {
+			db.First(&store, "true = ?", s[i][0])
+
+			if sd[s[i][1]]["unlead"] != store.Unlead {
+				if sd[s[i][1]]["unlead"] > store.Unlead {
+					n = append(n, Notify{Store: s[i][0], Inst: "lower", Fuel: "unlead", Price: sd[s[i][1]]["unlead"]})
+				} else if sd[s[i][1]]["unlead"] < store.Unlead {
+					n = append(n, Notify{Store: s[i][0], Inst: "raise", Fuel: "unlead", Price: sd[s[i][1]]["unlead"]})
+				}
+
+				db.Model(&store).Update("unlead", sd[s[i][1]]["unlead"])
+			}
+
+			if sd[s[i][1]]["diesel"] != store.Diesel {
+				if sd[s[i][1]]["diesel"] > store.Diesel {
+					n = append(n, Notify{Store: s[i][0], Inst: "lower", Fuel: "diesel", Price: sd[s[i][1]]["diesel"]})
+				} else if sd[s[i][1]]["diesel"] < store.Diesel {
+					n = append(n, Notify{Store: s[i][0], Inst: "raise", Fuel: "diesel", Price: sd[s[i][1]]["diesel"]})
+				}
+
+				db.Model(&store).Update("diesel", sd[s[i][1]]["diesel"])
+			}
+		} else {
+			db.Create(&Store{Kwik: s[i][1], True: s[i][0], Unlead: sd[s[i][1]]["unlead"], Diesel: sd[s[i][1]]["diesel"]})
+		}
 	}
 
-	var ntfy string
-	if i < p {
-		query = fmt.Sprintf("UPDATE %s SET currPrice = %.3f WHERE id=1", s, p)
-		db.Exec(query)
-		ntfy = fmt.Sprintf("lower %s, price: %.3f", s, p)
-		notify(ntfy, url)
-	} else if i > p {
-		query = fmt.Sprintf("UPDATE %s SET currPrice = %.3f WHERE id=1", s, p)
-		db.Exec(query)
-		ntfy = fmt.Sprintf("raise %s, price: %.3f", s, p)
-		notify(ntfy, url)
-	}
-	return nil
-}
-
-func makeTable(db *sql.DB, s string) {
-	db.Exec(fmt.Sprintf("CREATE TABLE IF NOT EXISTS %s (id INTEGER PRIMARY KEY AUTOINCREMENT, currPrice FLOAT32)", s))
-
-	var i float32
-	query := fmt.Sprintf("SELECT currPrice FROM %s WHERE id=1", s)
-	err := db.QueryRow(query).Scan(&i)
-
-	if err == sql.ErrNoRows {
-		query = fmt.Sprintf("INSERT INTO %s (currPrice) VALUES (999)", s)
-		db.Exec(query)
-	}
+	return n, nil
 }
 
 func main() {
@@ -120,45 +186,26 @@ func main() {
 
 	c := getConfig(*conf)
 
-	db, err := sql.Open("sqlite", c.Db)
+	db, err := gorm.Open(sqlite.Open(c.Db), &gorm.Config{})
 	if err != nil {
 		notify(fmt.Sprintf("error opening sqlite database: %s", err), c.AlertUrl)
 		return
 	}
-	defer db.Close()
 
-	makeTable(db, "unlead")
-	makeTable(db, "diesel")
+	db.AutoMigrate(&Store{})
 
-	var url string
-	for x := range(c.Stores) {
-		if c.Debug {
-			url = c.PrivUrl
-		} else {
-			if c.Stores[x][0] == 820 {
-				url = c.PubUrl
-			} else {
-				url = fmt.Sprintf("%s%d", c.PubUrl, c.Stores[x][0])
-			}
-		}
-
-		pr, err := getStoreData(c.Stores[x][1], c)
-		if err != nil {
-			notify(fmt.Sprintf("error getting store data: %s", err), c.AlertUrl)
-		}
-
-		for i := range pr.Fuel {
-			if strings.Contains(pr.Fuel[i].Fuel, "DIESEL #2") {
-				err = priceCheck(pr.Fuel[i].Price, "diesel", db, url)
-			} else if strings.Contains(pr.Fuel[i].Fuel, "UNLEADED 87") {
-				err = priceCheck(pr.Fuel[i].Price, "unlead", db, url)
-			} else {
-				err = nil
-			}
-
-			if err != nil {
-				notify(fmt.Sprintf("error checking %s price, error: %s", pr.Fuel[i].Fuel, err), c.AlertUrl)
-			}
+	sd, err := getStoreData(c.Stores, c)
+	
+	if c.Debug {
+		for i := range(sd) {
+			sd[i]["unlead"] = rand.Float32() * 10
+			sd[i]["diesel"] = rand.Float32() * 10 
 		}
 	}
+
+	n, err := priceCheck(sd, c.Stores, db)
+	if err != nil {
+		notify(fmt.Sprintf("error getting store data: %s", err), c.AlertUrl)
+	}
+	notifyList(n, c)
 }
