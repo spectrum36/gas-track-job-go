@@ -207,7 +207,7 @@ func main() {
 		}
 	}
 
-	sd[0]["unleadd"] = 3.199
+	sd[0]["unlead"] = 3.199
 
 
 	n, err := priceCheck(sd, c.Stores, db, c)
