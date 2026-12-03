@@ -63,6 +63,7 @@
                 script = "${self.packages.${sys}.default}/bin/gasTrack --config ${cfg.conf}";
                 serviceConfig = {
                   Type = "oneshot";
+                  User = "root";
                   StateDirectory = "gasTrack";
                 };
                 unitConfig.X-OnlyManualStart = true;

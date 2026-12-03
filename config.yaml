@@ -1,6 +1,9 @@
 ---
-puburl: "http://torment-node:5030/gasTest"
-privurl: "http://torment-node:5030/gasTest"
-alerturl: "http://torment-node:5030/gasTest"
+pubUrl: "http://torment-node:5030/gasTest"
+privUrl: "http://torment-node:5030/gasTest"
+alertUrl: "http://torment-node:5030/gasTest"
 db: "gas.db"
 debug: false
+stores:
+- - 820
+  - 143
