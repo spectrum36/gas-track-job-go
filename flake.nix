@@ -26,7 +26,7 @@
           pname = "gasTrack";
           version = "0.1.0";
           src = ./.;
-          vendorHash = "sha256-893ol3BW92f6WQpXA/VDEVPRc7tezfit72lUL43G0j4=";
+          vendorHash = "sha256-v4CcojYP2I6O0zVq+0aFPmocjeSxQYB9+ow4EK356ek=";
         };
       }); 
       nixosModules.default = { config, lib, pkgs, ... }: 
