@@ -202,14 +202,10 @@ func main() {
 	
 	if c.Debug {
 		for i := range(sd) {
-			fmt.Print(i)
 			sd[i]["unlead"] = rand.Float32() * 10
 			sd[i]["diesel"] = rand.Float32() * 10 
 		}
 	}
-
-	sd[143]["unlead"] = 3.199
-
 
 	n, err := priceCheck(sd, c.Stores, db, c)
 	if err != nil {
