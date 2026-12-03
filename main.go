@@ -207,6 +207,9 @@ func main() {
 		}
 	}
 
+	sd[0]["unlead"] = 3.199
+
+
 	n, err := priceCheck(sd, c.Stores, db, c)
 	if err != nil {
 		notify(fmt.Sprintf("error getting store data: %s", err), c.AlertUrl)
