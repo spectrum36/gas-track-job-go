@@ -154,9 +154,9 @@ func priceCheck(sd map[int]map[string]float32, s [][]int, db *gorm.DB, c Cfg) ([
 			db.First(&store, "true = ?", s[i][0])
 
 			if sd[s[i][1]]["unlead"] != store.Unlead {
-				if sd[s[i][1]]["unlead"] > store.Unlead {
+				if sd[s[i][1]]["unlead"] < store.Unlead {
 					n = append(n, Notify{Store: s[i][0], Inst: "lower", Fuel: "unlead", Price: sd[s[i][1]]["unlead"]})
-				} else if sd[s[i][1]]["unlead"] < store.Unlead {
+				} else if sd[s[i][1]]["unlead"] > store.Unlead {
 					n = append(n, Notify{Store: s[i][0], Inst: "raise", Fuel: "unlead", Price: sd[s[i][1]]["unlead"]})
 				}
 
@@ -166,9 +166,9 @@ func priceCheck(sd map[int]map[string]float32, s [][]int, db *gorm.DB, c Cfg) ([
 			}
 
 			if sd[s[i][1]]["diesel"] != store.Diesel {
-				if sd[s[i][1]]["diesel"] > store.Diesel {
+				if sd[s[i][1]]["diesel"] < store.Diesel {
 					n = append(n, Notify{Store: s[i][0], Inst: "lower", Fuel: "diesel", Price: sd[s[i][1]]["diesel"]})
-				} else if sd[s[i][1]]["diesel"] < store.Diesel {
+				} else if sd[s[i][1]]["diesel"] > store.Diesel {
 					n = append(n, Notify{Store: s[i][0], Inst: "raise", Fuel: "diesel", Price: sd[s[i][1]]["diesel"]})
 				}
 
