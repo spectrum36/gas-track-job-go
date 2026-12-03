@@ -141,7 +141,7 @@ func getStoreData(s [][]int, c Cfg) (map[int]map[string]float32, error) {
 	return sd, nil
 }
 
-func priceCheck(sd map[int]map[string]float32, s [][]int, db *gorm.DB) ([]Notify, error) {
+func priceCheck(sd map[int]map[string]float32, s [][]int, db *gorm.DB, c Cfg) ([]Notify, error) {
 	var n []Notify
 	for i := range s {
 		var store Store
@@ -160,7 +160,9 @@ func priceCheck(sd map[int]map[string]float32, s [][]int, db *gorm.DB) ([]Notify
 					n = append(n, Notify{Store: s[i][0], Inst: "raise", Fuel: "unlead", Price: sd[s[i][1]]["unlead"]})
 				}
 
-				db.Model(&store).Update("unlead", sd[s[i][1]]["unlead"])
+				if !c.Debug {
+					db.Model(&store).Update("unlead", sd[s[i][1]]["unlead"])
+				}
 			}
 
 			if sd[s[i][1]]["diesel"] != store.Diesel {
@@ -170,7 +172,9 @@ func priceCheck(sd map[int]map[string]float32, s [][]int, db *gorm.DB) ([]Notify
 					n = append(n, Notify{Store: s[i][0], Inst: "raise", Fuel: "diesel", Price: sd[s[i][1]]["diesel"]})
 				}
 
-				db.Model(&store).Update("diesel", sd[s[i][1]]["diesel"])
+				if !c.Debug{
+					db.Model(&store).Update("diesel", sd[s[i][1]]["diesel"])
+				}
 			}
 		} else {
 			db.Create(&Store{Kwik: s[i][1], True: s[i][0], Unlead: sd[s[i][1]]["unlead"], Diesel: sd[s[i][1]]["diesel"]})
@@ -203,7 +207,7 @@ func main() {
 		}
 	}
 
-	n, err := priceCheck(sd, c.Stores, db)
+	n, err := priceCheck(sd, c.Stores, db, c)
 	if err != nil {
 		notify(fmt.Sprintf("error getting store data: %s", err), c.AlertUrl)
 	}
