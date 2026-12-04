@@ -161,7 +161,7 @@ func priceCheck(sd map[int]map[string]float32, db *gorm.DB, c Cfg) ([]Notify, er
 		if result.RowsAffected > 0 {
 			db.First(&store, "true = ?", c.Stores[i][0])
 
-			if currUnlead != store.Unlead && currUnlead > c.UFloor{
+			if currUnlead != store.Unlead && currUnlead >= c.UFloor{
 				if currUnlead < store.Unlead {
 					n = append(n, Notify{Store: c.Stores[i][0], Inst: "lower", Fuel: "unlead", Price: currUnlead})
 				} else if currUnlead > store.Unlead {
@@ -173,7 +173,7 @@ func priceCheck(sd map[int]map[string]float32, db *gorm.DB, c Cfg) ([]Notify, er
 				}
 			}
 
-			if currDiesel != store.Diesel && currDiesel > c.DFloor{
+			if currDiesel != store.Diesel && currDiesel >= c.DFloor{
 				if currDiesel < store.Diesel {
 					n = append(n, Notify{Store: c.Stores[i][0], Inst: "lower", Fuel: "diesel", Price: currDiesel})
 				} else if currDiesel > store.Diesel {

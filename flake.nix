@@ -69,6 +69,9 @@
                     type = lib.types.bool;
                     default = false;
                   };
+                  stores = lib.mkOption {
+                    type = lib.attsOf (lib.attrsOf lib.types.int);
+                  };
                 };
               };
               default = {}; 
