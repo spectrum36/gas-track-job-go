@@ -70,7 +70,7 @@
                     default = false;
                   };
                   stores = lib.mkOption {
-                    type = lib.attrsOf (lib.attrsOf lib.types.int);
+                    type = lib.types.attrsOf (lib.types.attrsOf lib.types.int);
                   };
                 };
               };
