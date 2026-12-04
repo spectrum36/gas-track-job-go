@@ -45,30 +45,30 @@
                     type = lib.types.str;
                     default = "http://127.0.0.1";
                   };
-                };
-                privUrl = lib.mkOption {
-                    type = lib.types.str;
-                    default = "http://127.0.0.1";
-                };
-                alertUrl = lib.mkOption {
-                    type = lib.types.str;
-                    default = "http://127.0.0.1";
-                };
-                db = lib.mkOption {
-                    type = lib.types.str;
-                    default = "/var/lib/gasTrack/gas.db";
-                };
-                dieselFloor = lib.mkOption {
-                  type = lib.types.float;
-                  default = 5.199;
-                };
-                unleadFloor = lib.mkOption {
-                  type = lib.types.float;
-                  default = 2.899;
-                };
-                debug = lib.mkOption {
-                  type = lib.types.bool;
-                  default = false;
+                  privUrl = lib.mkOption {
+                      type = lib.types.str;
+                      default = "http://127.0.0.1";
+                  };
+                  alertUrl = lib.mkOption {
+                      type = lib.types.str;
+                      default = "http://127.0.0.1";
+                  };
+                  db = lib.mkOption {
+                      type = lib.types.str;
+                      default = "/var/lib/gasTrack/gas.db";
+                  };
+                  dieselFloor = lib.mkOption {
+                    type = lib.types.float;
+                    default = 5.199;
+                  };
+                  unleadFloor = lib.mkOption {
+                    type = lib.types.float;
+                    default = 2.899;
+                  };
+                  debug = lib.mkOption {
+                    type = lib.types.bool;
+                    default = false;
+                  };
                 };
               };
               default = {}; 
