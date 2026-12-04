@@ -7,13 +7,13 @@ import (
 	"go.yaml.in/yaml/v4"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
+	"math/rand/v2"
 	"net/http"
 	"os"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
-	"math/rand/v2"
 )
 
 type Store struct {
@@ -47,6 +47,8 @@ type Cfg struct {
 	Db       string  `yaml:"db"`
 	Debug    bool    `yaml:"debug"`
 	Stores   [][]int `yaml:"stores"`
+	UFloor   float32 `yaml:"unleadFloor"`
+	DFloor   float32 `yaml:"dieselFloor"`
 }
 
 func getConfig(conf string) Cfg {
@@ -141,43 +143,49 @@ func getStoreData(s [][]int, c Cfg) (map[int]map[string]float32, error) {
 	return sd, nil
 }
 
-func priceCheck(sd map[int]map[string]float32, s [][]int, db *gorm.DB, c Cfg) ([]Notify, error) {
+func priceCheck(sd map[int]map[string]float32, db *gorm.DB, c Cfg) ([]Notify, error) {
 	var n []Notify
-	for i := range s {
+	var currUnlead float32
+	var currDiesel float32
+	for i := range c.Stores {
 		var store Store
-		result := db.Where("true = ?", s[i][0]).Limit(1).Find(&store)
+
+		currUnlead = sd[c.Stores[i][1]]["unlead"]
+		currDiesel = sd[c.Stores[i][1]]["diesel"]
+
+		result := db.Where("true = ?", c.Stores[i][0]).Limit(1).Find(&store)
 		if result.Error != nil {
 			return n, result.Error
 		}
 
 		if result.RowsAffected > 0 {
-			db.First(&store, "true = ?", s[i][0])
+			db.First(&store, "true = ?", c.Stores[i][0])
 
-			if sd[s[i][1]]["unlead"] != store.Unlead {
-				if sd[s[i][1]]["unlead"] < store.Unlead {
-					n = append(n, Notify{Store: s[i][0], Inst: "lower", Fuel: "unlead", Price: sd[s[i][1]]["unlead"]})
-				} else if sd[s[i][1]]["unlead"] > store.Unlead {
-					n = append(n, Notify{Store: s[i][0], Inst: "raise", Fuel: "unlead", Price: sd[s[i][1]]["unlead"]})
+			if currUnlead != store.Unlead && currUnlead > c.UFloor{
+				if currUnlead < store.Unlead {
+					n = append(n, Notify{Store: c.Stores[i][0], Inst: "lower", Fuel: "unlead", Price: currUnlead})
+				} else if currUnlead > store.Unlead {
+					n = append(n, Notify{Store: c.Stores[i][0], Inst: "raise", Fuel: "unlead", Price: currUnlead})
 				}
 
 				if !c.Debug {
-					db.Model(&store).Update("unlead", sd[s[i][1]]["unlead"])
+					db.Model(&store).Update("unlead", currUnlead)
 				}
 			}
 
-			if sd[s[i][1]]["diesel"] != store.Diesel {
-				if sd[s[i][1]]["diesel"] < store.Diesel {
-					n = append(n, Notify{Store: s[i][0], Inst: "lower", Fuel: "diesel", Price: sd[s[i][1]]["diesel"]})
-				} else if sd[s[i][1]]["diesel"] > store.Diesel {
-					n = append(n, Notify{Store: s[i][0], Inst: "raise", Fuel: "diesel", Price: sd[s[i][1]]["diesel"]})
+			if currDiesel != store.Diesel && currDiesel > c.DFloor{
+				if currDiesel < store.Diesel {
+					n = append(n, Notify{Store: c.Stores[i][0], Inst: "lower", Fuel: "diesel", Price: currDiesel})
+				} else if currDiesel > store.Diesel {
+					n = append(n, Notify{Store: c.Stores[i][0], Inst: "raise", Fuel: "diesel", Price: currDiesel})
 				}
 
-				if !c.Debug{
-					db.Model(&store).Update("diesel", sd[s[i][1]]["diesel"])
+				if !c.Debug {
+					db.Model(&store).Update("diesel", currDiesel)
 				}
 			}
 		} else {
-			db.Create(&Store{Kwik: s[i][1], True: s[i][0], Unlead: sd[s[i][1]]["unlead"], Diesel: sd[s[i][1]]["diesel"]})
+			db.Create(&Store{True: c.Stores[i][0], Unlead: currUnlead, Diesel: currDiesel})
 		}
 	}
 
@@ -199,17 +207,18 @@ func main() {
 	db.AutoMigrate(&Store{})
 
 	sd, err := getStoreData(c.Stores, c)
-	
+
 	if c.Debug {
-		for i := range(sd) {
+		for i := range sd {
 			sd[i]["unlead"] = rand.Float32() * 10
-			sd[i]["diesel"] = rand.Float32() * 10 
+			sd[i]["diesel"] = rand.Float32() * 10
 		}
 	}
 
-	n, err := priceCheck(sd, c.Stores, db, c)
+	n, err := priceCheck(sd, db, c)
 	if err != nil {
-		notify(fmt.Sprintf("error getting store data: %s", err), c.AlertUrl)
+		notify(fmt.Sprintf("error checking price: %s", err), c.AlertUrl)
+		return
 	}
 	notifyList(n, c)
 }

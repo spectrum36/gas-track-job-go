@@ -38,14 +38,40 @@
           options.services.gasTrack = {
             enable = lib.mkEnableOption "gasTrack";
             settings = lib.mkOption {
-              type = yaml.type;
-              default = {
-                pubUrl = "http://127.0.0.1";
-                privUrl = "http://127.0.0.1";
-                alertUrl = "http://127.0.0.1";
-                db = "/var/lib/gasTrack/gas.db"; 
-                debug = false;
+              type = lib.types.submodule {
+                freeformType = yaml.type;
+                options = {
+                  pubUrl = lib.mkOption {
+                    type = lib.types.str;
+                    default = "http://127.0.0.1";
+                  };
+                };
+                privUrl = lib.mkOption {
+                    type = lib.types.str;
+                    default = "http://127.0.0.1";
+                };
+                alertUrl = lib.mkOption {
+                    type = lib.types.str;
+                    default = "http://127.0.0.1";
+                };
+                db = lib.mkOption {
+                    type = lib.types.str;
+                    default = "/var/lib/gasTrack/gas.db";
+                };
+                dieselFloor = lib.mkOption {
+                  type = lib.types.float;
+                  default = 5.199;
+                };
+                unleadFloor = lib.mkOption {
+                  type = lib.types.float;
+                  default = 2.899;
+                };
+                debug = lib.mkOption {
+                  type = lib.types.bool;
+                  default = false;
+                };
               };
+              default = {}; 
             };
             interval = lib.mkOption {
               type = lib.types.str;
