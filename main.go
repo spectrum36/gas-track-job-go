@@ -159,30 +159,36 @@ func priceCheck(sd map[int]map[string]float32, db *gorm.DB, c Cfg) ([]Notify, er
 		}
 
 		if result.RowsAffected > 0 {
+			var uInst string
+			var dInst string
 			db.First(&store, "true = ?", c.Stores[i][0])
 
 			if currUnlead != store.Unlead && currUnlead >= c.UFloor{
 				if currUnlead < store.Unlead {
-					n = append(n, Notify{Store: c.Stores[i][0], Inst: "lower", Fuel: "unlead", Price: currUnlead})
+					uInst = "lower"
 				} else if currUnlead > store.Unlead {
-					n = append(n, Notify{Store: c.Stores[i][0], Inst: "raise", Fuel: "unlead", Price: currUnlead})
+					uInst = "raise"
 				}
-
+				
 				if !c.Debug {
 					db.Model(&store).Update("unlead", currUnlead)
 				}
+
+				n = append(n, Notify{Store: c.Stores[i][0], Inst: uInst, Fuel: "unleaded", Price: currUnlead})
 			}
 
 			if currDiesel != store.Diesel && currDiesel >= c.DFloor{
 				if currDiesel < store.Diesel {
-					n = append(n, Notify{Store: c.Stores[i][0], Inst: "lower", Fuel: "diesel", Price: currDiesel})
+					dInst = "lower"
 				} else if currDiesel > store.Diesel {
-					n = append(n, Notify{Store: c.Stores[i][0], Inst: "raise", Fuel: "diesel", Price: currDiesel})
+					dInst = "raise"	
 				}
 
 				if !c.Debug {
 					db.Model(&store).Update("diesel", currDiesel)
 				}
+
+				n = append(n, Notify{Store: c.Stores[i][0], Inst: dInst, Fuel: "diesel", Price: currUnlead})
 			}
 		} else {
 			db.Create(&Store{True: c.Stores[i][0], Unlead: currUnlead, Diesel: currDiesel})
