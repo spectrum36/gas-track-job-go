@@ -19,10 +19,9 @@ import (
 
 type Store struct {
 	gorm.Model
-	True   int
-	Kwik   int
-	Unlead float32
-	Diesel float32
+	True     int
+	Unleaded float32
+	Diesel   float32
 }
 
 type Notify struct {
@@ -172,14 +171,11 @@ func getStoreData(s [][]int, c Cfg) (map[int]map[string]float32, error) {
 			sd = i
 		}
 	}
-
 	return sd, nil
 }
 
-func check(s int, k float32, t float32, f float32, fl string, db *gorm.DB, ch chan Notify, c Cfg) {
+func check(st Store, s int, k float32, t float32, f float32, fl string, db *gorm.DB, ch chan Notify, c Cfg) {
 	defer c.Wg.Done()
-	var store Store
-
 	var i string
 
 	if k != t && k >= f {
@@ -190,8 +186,8 @@ func check(s int, k float32, t float32, f float32, fl string, db *gorm.DB, ch ch
 			i = "raise"
 		}
 
-		if !c.Debug {
-			db.Model(&store).Update("diesel", k)
+		if !c.Debug || true {
+			db.Model(&s).Update(fl, k)
 		}
 
 		ch <- Notify{Store: s, Inst: i, Fuel: fl, Price: k}
@@ -200,26 +196,24 @@ func check(s int, k float32, t float32, f float32, fl string, db *gorm.DB, ch ch
 
 func priceCheck(sd map[int]map[string]float32, db *gorm.DB, c Cfg) ([]Notify, error) {
 	var n []Notify
-	var store Store
-	ch := make(chan Notify)
+	ch := make(chan Notify, len(c.Stores))
 
 	for _, i := range c.Stores {
+		var store Store
 		u := sd[i[1]]["unlead"]
 		d := sd[i[1]]["diesel"]
 
 		result := db.Where("true = ?", i[0]).Limit(1).Find(&store)
 
-		switch {
-		case result.RowsAffected > 0:
+		if result.RowsAffected > 0 {
 			c.Wg.Add(2)
 
-			go check(i[0], u, store.Unlead, c.UFloor, "unleaded", db, ch, c)
-			go check(i[0], u, store.Unlead, c.UFloor, "unleaded", db, ch, c)
-		default:
-			db.Create(&Store{True: i[0], Unlead: u, Diesel: d})
-
+			go check(store, i[0], u, store.Unleaded, c.UFloor, "unleaded", db, ch, c)
+			go check(store, i[0], d, store.Diesel, c.DFloor, "diesel", db, ch, c)
+		} else {
+			fmt.Println("added shit")
+			db.Create(&Store{True: i[0], Unleaded: u, Diesel: d})
 		}
-
 	}
 
 	go func() {
@@ -230,6 +224,7 @@ func priceCheck(sd map[int]map[string]float32, db *gorm.DB, c Cfg) ([]Notify, er
 	for i := range ch {
 		n = append(n, i)
 	}
+
 	return n, nil
 }
 
@@ -258,7 +253,7 @@ func main() {
 			sd[i]["diesel"] = rand.Float32() * 10
 		}
 	}
-
+	fmt.Println(sd)
 	n, err := priceCheck(sd, db, c)
 	c.Wg.Wait()
 
