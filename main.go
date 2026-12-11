@@ -68,7 +68,7 @@ func getConfig(conf string) Cfg {
 
 func notify(msg string, url string) {
 	client := http.Client{
-		Timeout: 10 * time.Second,
+		Timeout: 15 * time.Second,
 	}
 
 	req, _ := http.NewRequest(http.MethodPost, url, strings.NewReader(msg))
