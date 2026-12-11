@@ -176,21 +176,21 @@ func getStoreData(s [][]int, c Cfg) (map[int]map[string]float32, error) {
 
 func check(st Store, s int, k float32, t float32, f float32, fl string, db *gorm.DB, ch chan Notify, c Cfg) {
 	defer c.Wg.Done()
+
+	fmt.Println(k, t)
 	var i string
 
 	if k != t && k >= f {
-		switch {
-		case k < t:
+		if k < t {
 			i = "lower"
-		default:
+		} else if k > t {
 			i = "raise"
 		}
 
-		if !c.Debug || true {
-			db.Model(&s).Update(fl, k)
+		if !c.Debug {
+			db.Model(&st).Update(fl, k)
 		}
-
-		ch <- Notify{Store: s, Inst: i, Fuel: fl, Price: k}
+			ch <- Notify{Store: s, Inst: i, Fuel: fl, Price: k}
 	}
 }
 
@@ -208,7 +208,7 @@ func priceCheck(sd map[int]map[string]float32, db *gorm.DB, c Cfg) ([]Notify, er
 		if result.RowsAffected > 0 {
 			c.Wg.Add(2)
 
-			go check(store, i[0], u, store.Unleaded, c.UFloor, "unleaded", db, ch, c)
+			go check(store, i[0], u, (store.Unleaded), c.UFloor, "unleaded", db, ch, c)
 			go check(store, i[0], d, store.Diesel, c.DFloor, "diesel", db, ch, c)
 		} else {
 			fmt.Println("added shit")
