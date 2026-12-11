@@ -7,12 +7,13 @@ import (
 	"go.yaml.in/yaml/v4"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
+	"maps"
 	"math/rand/v2"
 	"net/http"
 	"os"
 	"slices"
-	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -41,6 +42,7 @@ type Fuel struct {
 }
 
 type Cfg struct {
+	Wg       *sync.WaitGroup
 	PubUrl   string  `yaml:"pubUrl"`
 	PrivUrl  string  `yaml:"privUrl"`
 	AlertUrl string  `yaml:"alertUrl"`
@@ -75,6 +77,16 @@ func notify(msg string, url string) {
 	client.Do(req)
 }
 
+func notifyGo(msg string, url string, c Cfg) {
+	defer c.Wg.Done()
+	client := http.Client{
+		Timeout: 15 * time.Second,
+	}
+
+	req, _ := http.NewRequest(http.MethodPost, url, strings.NewReader(msg))
+	client.Do(req)
+}
+
 func notifyList(n []Notify, c Cfg) {
 	var m string
 	var url string
@@ -90,111 +102,134 @@ func notifyList(n []Notify, c Cfg) {
 				url = fmt.Sprintf("%s%d", c.PubUrl, n[i].Store)
 			}
 		}
-		notify(m, url)
+		c.Wg.Add(1)
+		notifyGo(m, url, c)
 	}
+}
+
+func data(s int, ch chan map[int]map[string]float32, client *http.Client, c Cfg) {
+	defer c.Wg.Done()
+
+	var p StoreData
+
+	url := fmt.Sprintf("https://api.kwiktrip.com/api/location/store/information/%d", s)
+	req, _ := http.NewRequest(http.MethodGet, url, nil)
+
+	r, err := client.Do(req)
+	if r.StatusCode != http.StatusOK {
+		notify("error grabbing store data", c.AlertUrl)
+	}
+	if err != nil {
+		panic(err)
+	}
+
+	err = json.NewDecoder(r.Body).Decode(&p)
+
+	sd := make(map[int]map[string]float32)
+	sd[s] = make(map[string]float32)
+
+	for j := range p.Data {
+		switch {
+		case strings.Contains(p.Data[j].Name, "DIESEL #2"):
+			sd[s]["diesel"] = p.Data[j].Price
+		case strings.Contains(p.Data[j].Name, "UNLEADED 87"):
+			sd[s]["unlead"] = p.Data[j].Price
+		}
+	}
+
+	ch <- sd
 }
 
 func getStoreData(s [][]int, c Cfg) (map[int]map[string]float32, error) {
 	var k []int
+	var sd map[int]map[string]float32
+
+	ch := make(chan map[int]map[string]float32)
+
 	for i := range s {
 		k = append(k, s[i][1])
 	}
 	slices.Sort(k)
 	k = slices.Compact(k)
-
-	sd := make(map[int]map[string]float32)
 	client := &http.Client{
 		Timeout: 10 * time.Second,
 	}
-	var key string
-	for i := range k {
-		var p StoreData
-		url := "https://api.kwiktrip.com/api/location/store/information/" + strconv.Itoa(k[i])
-		req, _ := http.NewRequest(http.MethodGet, url, nil)
+	for _, i := range k {
+		c.Wg.Add(1)
+		go data(i, ch, client, c)
+	}
 
-		r, err := client.Do(req)
-		if err != nil {
-			panic(err)
-		}
+	go func() {
+		c.Wg.Wait()
+		close(ch)
+	}()
 
-		if r.StatusCode != http.StatusOK {
-			notify("error grabbing store data", c.AlertUrl)
-		}
-
-		err = json.NewDecoder(r.Body).Decode(&p)
-
-		sd[k[i]] = make(map[string]float32)
-
-		for j := range p.Data {
-			if strings.Contains(p.Data[j].Name, "DIESEL #2") {
-				key = "diesel"
-			} else if strings.Contains(p.Data[j].Name, "UNLEADED 87") {
-				key = "unlead"
-			} else {
-				key = ""
-			}
-
-			if key != "" {
-				sd[k[i]][key] = p.Data[j].Price
-			}
+	for i := range ch {
+		switch {
+		case sd != nil:
+			maps.Copy(sd, i)
+		default:
+			sd = i
 		}
 	}
 
 	return sd, nil
 }
 
+func check(s int, k float32, t float32, f float32, fl string, db *gorm.DB, ch chan Notify, c Cfg) {
+	defer c.Wg.Done()
+	var store Store
+
+	var i string
+
+	if k != t && k >= f {
+		switch {
+		case k < t:
+			i = "lower"
+		default:
+			i = "raise"
+		}
+
+		if !c.Debug {
+			db.Model(&store).Update("diesel", k)
+		}
+
+		ch <- Notify{Store: s, Inst: i, Fuel: fl, Price: k}
+	}
+}
+
 func priceCheck(sd map[int]map[string]float32, db *gorm.DB, c Cfg) ([]Notify, error) {
 	var n []Notify
-	var currUnlead float32
-	var currDiesel float32
-	for i := range c.Stores {
-		var store Store
+	var store Store
+	ch := make(chan Notify)
 
-		currUnlead = sd[c.Stores[i][1]]["unlead"]
-		currDiesel = sd[c.Stores[i][1]]["diesel"]
+	for _, i := range c.Stores {
+		u := sd[i[1]]["unlead"]
+		d := sd[i[1]]["diesel"]
 
-		result := db.Where("true = ?", c.Stores[i][0]).Limit(1).Find(&store)
-		if result.Error != nil {
-			return n, result.Error
+		result := db.Where("true = ?", i[0]).Limit(1).Find(&store)
+
+		switch {
+		case result.RowsAffected > 0:
+			c.Wg.Add(2)
+
+			go check(i[0], u, store.Unlead, c.UFloor, "unleaded", db, ch, c)
+			go check(i[0], u, store.Unlead, c.UFloor, "unleaded", db, ch, c)
+		default:
+			db.Create(&Store{True: i[0], Unlead: u, Diesel: d})
+
 		}
 
-		if result.RowsAffected > 0 {
-			var uInst string
-			var dInst string
-			db.First(&store, "true = ?", c.Stores[i][0])
-
-			if currUnlead != store.Unlead && currUnlead >= c.UFloor{
-				if currUnlead < store.Unlead {
-					uInst = "lower"
-				} else if currUnlead > store.Unlead {
-					uInst = "raise"
-				}
-				
-				if !c.Debug {
-					db.Model(&store).Update("unlead", currUnlead)
-				}
-
-				n = append(n, Notify{Store: c.Stores[i][0], Inst: uInst, Fuel: "unleaded", Price: currUnlead})
-			}
-
-			if currDiesel != store.Diesel && currDiesel >= c.DFloor{
-				if currDiesel < store.Diesel {
-					dInst = "lower"
-				} else if currDiesel > store.Diesel {
-					dInst = "raise"	
-				}
-
-				if !c.Debug {
-					db.Model(&store).Update("diesel", currDiesel)
-				}
-
-				n = append(n, Notify{Store: c.Stores[i][0], Inst: dInst, Fuel: "diesel", Price: currUnlead})
-			}
-		} else {
-			db.Create(&Store{True: c.Stores[i][0], Unlead: currUnlead, Diesel: currDiesel})
-		}
 	}
 
+	go func() {
+		c.Wg.Wait()
+		close(ch)
+	}()
+
+	for i := range ch {
+		n = append(n, i)
+	}
 	return n, nil
 }
 
@@ -203,6 +238,8 @@ func main() {
 	flag.Parse()
 
 	c := getConfig(*conf)
+
+	c.Wg = &sync.WaitGroup{}
 
 	db, err := gorm.Open(sqlite.Open(c.Db), &gorm.Config{})
 	if err != nil {
@@ -213,6 +250,7 @@ func main() {
 	db.AutoMigrate(&Store{})
 
 	sd, err := getStoreData(c.Stores, c)
+	c.Wg.Wait()
 
 	if c.Debug {
 		for i := range sd {
@@ -222,9 +260,12 @@ func main() {
 	}
 
 	n, err := priceCheck(sd, db, c)
+	c.Wg.Wait()
+
 	if err != nil {
 		notify(fmt.Sprintf("error checking price: %s", err), c.AlertUrl)
 		return
 	}
 	notifyList(n, c)
+	c.Wg.Wait()
 }
