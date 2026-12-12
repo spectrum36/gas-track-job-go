@@ -3,7 +3,7 @@ pubUrl: "http://torment-node:5030/gasTest"
 privUrl: "http://torment-node:5030/gasTest"
 alertUrl: "http://torment-node:5030/gasTest"
 db: "gas.db"
-debug: true
+debug: false
 stores:
   - - 820
     - 143
@@ -15,3 +15,23 @@ stores:
     - 143
   - - 817
     - 165
+  - - 800
+    - 100
+  - - 801
+    - 101
+  - - 802
+    - 102
+  - - 803
+    - 103
+  - - 804
+    - 104
+  - - 805
+    - 105
+  - - 806
+    - 106
+  - - 807
+    - 107
+  - - 808
+    - 109
+  - - 810
+    - 110

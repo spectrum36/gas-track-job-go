@@ -99,7 +99,7 @@ func notifyList(n []Notify, client http.Client, c Cfg) {
 func check(st Store, s int, k float32, t float32, f float32, fl string, db *gorm.DB, ch chan Notify, c Cfg) {
 	defer c.Wg.Done()
 
-	fmt.Printf("%d: \n  kwik:   %.3f\n  stored: %.3f\n\n", st.True, k, t)
+	fmt.Printf("%d %s: \n  kwik:   %.3f\n  stored: %.3f\n\n", st.True, fl, k, t)
 	var i string
 
 	if k != t && k >= f {
@@ -133,7 +133,7 @@ func price(t int, p [2]float32, ch chan Notify, db *gorm.DB, c Cfg) {
 
 }
 
-func megaFunc(k int, t []int, ch chan Notify, db *gorm.DB, client http.Client, c Cfg) {
+func priceCheck(k int, t []int, ch chan Notify, db *gorm.DB, client http.Client, c Cfg) {
 	defer c.Wg.Done()
 	var p StoreData
 
@@ -210,7 +210,7 @@ func main() {
 	
 	for k, v := range l {
 		c.Wg.Add(1)
-		go megaFunc(k, v, ch, db, client, c)
+		go priceCheck(k, v, ch, db, client, c)
 	}
 
 	go func() {
